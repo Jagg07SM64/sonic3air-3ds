@@ -25,32 +25,32 @@ jobs:
           git config --global --add safe.directory '*'
           dkp-pacman -Syu --noconfirm 3ds-dev 3ds-cmake
 
-      - name: Instalar makerom (para generar el .cia)
+      - name: Compilar makerom desde el codigo fuente (para generar el .cia)
         run: |
-          URL=$(curl -s "https://api.github.com/repos/3DSGuy/Project_CTR/releases?per_page=30" \
-            | grep browser_download_url \
-            | grep -i makerom \
-            | grep -i ubuntu \
-            | head -n1 \
-            | cut -d '"' -f4)
-          echo "makerom: $URL"
-          test -n "$URL"
-          curl -L -o makerom.zip "$URL"
-          unzip -o makerom.zip -d makerom_tmp
+          apt-get install -y build-essential
+          git clone --depth 1 --recursive https://github.com/3DSGuy/Project_CTR.git /tmp/Project_CTR
+          cd /tmp/Project_CTR/makerom
+          make deps
+          make -j"$(nproc)"
           mkdir -p "$DEVKITPRO/tools/bin"
-          cp "$(find makerom_tmp -type f -name 'makerom*' ! -name '*.zip' | head -n1)" "$DEVKITPRO/tools/bin/makerom"
-          chmod +x "$DEVKITPRO/tools/bin/makerom"
+          cp "$(find . -type f -name makerom -perm -u+x | head -n1)" "$DEVKITPRO/tools/bin/makerom"
           makerom -v || true
 
       - name: Compilar SDL2 para 3DS
         working-directory: Oxygen/sonic3air/build/_3ds
         run: bash ./build_sdl2.sh
 
-      - name: Compilar el juego (.3dsx y .cia)
+      - name: Compilar el juego (.3dsx)
         working-directory: Oxygen/sonic3air/build/_3ds
         run: |
           if [ "${{ inputs.fast }}" = "true" ]; then NAT="NATIVIZED=0"; else NAT=""; fi
           make $NAT
+
+      - name: Generar el .cia
+        continue-on-error: true
+        working-directory: Oxygen/sonic3air/build/_3ds
+        run: |
+          if [ "${{ inputs.fast }}" = "true" ]; then NAT="NATIVIZED=0"; else NAT=""; fi
           make cia $NAT
 
       - name: Preparar carpeta de la SD
