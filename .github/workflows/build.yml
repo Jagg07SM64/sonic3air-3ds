@@ -1,0 +1,65 @@
+name: Build Sonic 3 A.I.R. 3DS
+
+on:
+  workflow_dispatch:
+    inputs:
+      fast:
+        description: "Build rapido de prueba (NATIVIZED=0). Desmarca para el build final, mas lento."
+        type: boolean
+        default: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+
+      - name: Instalar dependencias
+        run: |
+          apt-get update
+          apt-get install -y cmake git curl unzip
+          git config --global --add safe.directory '*'
+          dkp-pacman -Syu --noconfirm 3ds-dev 3ds-cmake
+
+      - name: Instalar makerom (para generar el .cia)
+        run: |
+          URL=$(curl -s "https://api.github.com/repos/3DSGuy/Project_CTR/releases?per_page=30" \
+            | grep browser_download_url \
+            | grep -i makerom \
+            | grep -i ubuntu \
+            | head -n1 \
+            | cut -d '"' -f4)
+          echo "makerom: $URL"
+          test -n "$URL"
+          curl -L -o makerom.zip "$URL"
+          unzip -o makerom.zip -d makerom_tmp
+          mkdir -p "$DEVKITPRO/tools/bin"
+          cp "$(find makerom_tmp -type f -name 'makerom*' ! -name '*.zip' | head -n1)" "$DEVKITPRO/tools/bin/makerom"
+          chmod +x "$DEVKITPRO/tools/bin/makerom"
+          makerom -v || true
+
+      - name: Compilar SDL2 para 3DS
+        working-directory: Oxygen/sonic3air/build/_3ds
+        run: bash ./build_sdl2.sh
+
+      - name: Compilar el juego (.3dsx y .cia)
+        working-directory: Oxygen/sonic3air/build/_3ds
+        run: |
+          if [ "${{ inputs.fast }}" = "true" ]; then NAT="NATIVIZED=0"; else NAT=""; fi
+          make $NAT
+          make cia $NAT
+
+      - name: Preparar carpeta de la SD
+        working-directory: Oxygen/sonic3air/build/_3ds
+        run: bash ./stage_sdcard.sh
+
+      - name: Subir resultado
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonic3air-3ds-sdcard
+          path: Oxygen/sonic3air/build/_3ds/sdcard
+          if-no-files-found: error
