@@ -27,7 +27,36 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends cmake make git zip unzip curl ca-certificates build-essential
-          dkp-pacman -Syu --noconfirm 3ds-dev 3ds-cmake
+
+      # pkg.devkitpro.org answers 403 to CI machines, so we do NOT download devkitPro packages by default.
+      # Everything is expected to be inside the devkitpro/devkitarm image. Only if something is missing
+      # do we try dkp-pacman (which may be blocked), and then we fail with a clear list.
+      - name: Check the devkitPro toolchain
+        run: |
+          echo "DEVKITPRO=$DEVKITPRO  DEVKITARM=$DEVKITARM"
+          check() {
+            missing=""
+            for item in \
+              "$DEVKITARM/bin/arm-none-eabi-g++|devkitARM" \
+              "$DEVKITPRO/libctru/lib/libctru.a|libctru" \
+              "$DEVKITPRO/tools/bin/3dsxtool|3dstools" \
+              "$DEVKITPRO/tools/bin/smdhtool|3dstools" \
+              "$DEVKITPRO/cmake/3DS.cmake|3ds-cmake"; do
+              file="${item%%|*}"; pkg="${item##*|}"
+              if [ -e "$file" ]; then echo "OK       $file"; else echo "MISSING  $file  (package: $pkg)"; missing="$missing $pkg"; fi
+            done
+          }
+          check
+          if [ -n "$missing" ]; then
+            echo "Trying dkp-pacman for:$missing"
+            dkp-pacman -Sy --noconfirm $(echo $missing | tr ' ' '\n' | sort -u) || echo "dkp-pacman failed (the devkitPro server blocks CI machines)"
+            check
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::The devkitpro/devkitarm image is missing:$missing and they could not be downloaded."
+            ls "$DEVKITPRO" || true
+            exit 1
+          fi
 
       - uses: actions/checkout@v4
 
