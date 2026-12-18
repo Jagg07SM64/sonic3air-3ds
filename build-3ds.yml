@@ -1,0 +1,69 @@
+name: Build 3DS
+
+# Builds the Nintendo 3DS port of Sonic 3 A.I.R. (New 3DS only).
+# No ROM is needed to build: the game asks for your own Sonic 3 & Knuckles ROM on the SD card at runtime.
+
+on:
+  push:
+    branches: [ "**" ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      nativized:
+        description: "Compile the nativized scripts (faster game, much slower build). 1 = yes, 0 = no"
+        type: choice
+        default: "1"
+        options: [ "1", "0" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    container: devkitpro/devkitarm:latest
+    env:
+      NATIVIZED: ${{ github.event.inputs.nativized || '1' }}
+    steps:
+      - name: Install tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends cmake make git zip unzip curl ca-certificates build-essential
+          dkp-pacman -Syu --noconfirm 3ds-dev 3ds-cmake
+
+      - uses: actions/checkout@v4
+
+      - name: Build SDL2 for the 3DS
+        working-directory: Oxygen/sonic3air/build/_3ds
+        run: ./build_sdl2.sh
+
+      - name: Build sonic3air.3dsx
+        working-directory: Oxygen/sonic3air/build/_3ds
+        run: make -j"$(nproc)" NATIVIZED="$NATIVIZED"
+
+      # The .cia needs makerom, which is not part of devkitPro. Built from source here.
+      # This step is best effort: if it fails, the .3dsx build above is still published.
+      - name: Build sonic3air.cia
+        id: cia
+        continue-on-error: true
+        working-directory: Oxygen/sonic3air/build/_3ds
+        run: |
+          git clone --depth 1 https://github.com/3DSGuy/Project_CTR /tmp/Project_CTR
+          make -C /tmp/Project_CTR/makerom deps -j"$(nproc)"
+          make -C /tmp/Project_CTR/makerom -j"$(nproc)"
+          install -m 755 /tmp/Project_CTR/makerom/bin/makerom "$DEVKITPRO/tools/bin/makerom"
+          make NATIVIZED="$NATIVIZED" cia
+
+      - name: Stage SD card folder (no ROM included)
+        working-directory: Oxygen/sonic3air/build/_3ds
+        run: |
+          ./stage_sdcard.sh
+          if [ -f sonic3air.cia ]; then mkdir -p sdcard/cias && cp sonic3air.cia sdcard/cias/; fi
+          cd sdcard && zip -r ../sonic3air-3ds-sdcard.zip .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonic3air-3ds
+          path: |
+            Oxygen/sonic3air/build/_3ds/sonic3air-3ds-sdcard.zip
+            Oxygen/sonic3air/build/_3ds/sonic3air.3dsx
+            Oxygen/sonic3air/build/_3ds/sonic3air.cia
+          if-no-files-found: warn
