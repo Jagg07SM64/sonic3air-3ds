@@ -1,65 +1,69 @@
-name: Build Sonic 3 A.I.R. 3DS
+name: Build 3DS
+
+# Builds the Nintendo 3DS port of Sonic 3 A.I.R. (New 3DS only).
+# No ROM is needed to build: the game asks for your own Sonic 3 & Knuckles ROM on the SD card at runtime.
 
 on:
+  push:
+    branches: [ "**" ]
+  pull_request:
   workflow_dispatch:
     inputs:
-      fast:
-        description: "Build rapido de prueba (NATIVIZED=0). Desmarca para el build final, mas lento."
-        type: boolean
-        default: true
+      nativized:
+        description: "Compile the nativized scripts (faster game, much slower build). 1 = yes, 0 = no"
+        type: choice
+        default: "1"
+        options: [ "1", "0" ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: devkitpro/devkitarm:latest
-
+    timeout-minutes: 240
+    container: devkitpro/devkitarm:latest
+    env:
+      NATIVIZED: ${{ github.event.inputs.nativized || '1' }}
     steps:
-      - name: Descargar el codigo
-        uses: actions/checkout@v4
-
-      - name: Instalar dependencias
+      - name: Install tools
         run: |
           apt-get update
-          apt-get install -y cmake git curl unzip
-          git config --global --add safe.directory '*'
+          apt-get install -y --no-install-recommends cmake make git zip unzip curl ca-certificates build-essential
           dkp-pacman -Syu --noconfirm 3ds-dev 3ds-cmake
 
-      - name: Compilar makerom desde el codigo fuente (para generar el .cia)
-        run: |
-          apt-get install -y build-essential
-          git clone --depth 1 --recursive https://github.com/3DSGuy/Project_CTR.git /tmp/Project_CTR
-          cd /tmp/Project_CTR/makerom
-          make deps
-          make -j"$(nproc)"
-          mkdir -p "$DEVKITPRO/tools/bin"
-          cp "$(find . -type f -name makerom -perm -u+x | head -n1)" "$DEVKITPRO/tools/bin/makerom"
-          makerom -v || true
+      - uses: actions/checkout@v4
 
-      - name: Compilar SDL2 para 3DS
+      - name: Build SDL2 for the 3DS
         working-directory: Oxygen/sonic3air/build/_3ds
-        run: bash ./build_sdl2.sh
+        run: ./build_sdl2.sh
 
-      - name: Compilar el juego (.3dsx)
+      - name: Build sonic3air.3dsx
         working-directory: Oxygen/sonic3air/build/_3ds
-        run: |
-          if [ "${{ inputs.fast }}" = "true" ]; then NAT="NATIVIZED=0"; else NAT=""; fi
-          make $NAT
+        run: make -j"$(nproc)" NATIVIZED="$NATIVIZED"
 
-      - name: Generar el .cia
+      # The .cia needs makerom, which is not part of devkitPro. Built from source here.
+      # This step is best effort: if it fails, the .3dsx build above is still published.
+      - name: Build sonic3air.cia
+        id: cia
         continue-on-error: true
         working-directory: Oxygen/sonic3air/build/_3ds
         run: |
-          if [ "${{ inputs.fast }}" = "true" ]; then NAT="NATIVIZED=0"; else NAT=""; fi
-          make cia $NAT
+          git clone --depth 1 https://github.com/3DSGuy/Project_CTR /tmp/Project_CTR
+          make -C /tmp/Project_CTR/makerom deps -j"$(nproc)"
+          make -C /tmp/Project_CTR/makerom -j"$(nproc)"
+          install -m 755 /tmp/Project_CTR/makerom/bin/makerom "$DEVKITPRO/tools/bin/makerom"
+          make NATIVIZED="$NATIVIZED" cia
 
-      - name: Preparar carpeta de la SD
+      - name: Stage SD card folder (no ROM included)
         working-directory: Oxygen/sonic3air/build/_3ds
-        run: bash ./stage_sdcard.sh
+        run: |
+          ./stage_sdcard.sh
+          if [ -f sonic3air.cia ]; then mkdir -p sdcard/cias && cp sonic3air.cia sdcard/cias/; fi
+          cd sdcard && zip -r ../sonic3air-3ds-sdcard.zip .
 
-      - name: Subir resultado
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: sonic3air-3ds-sdcard
-          path: Oxygen/sonic3air/build/_3ds/sdcard
-          if-no-files-found: error
+          name: sonic3air-3ds
+          path: |
+            Oxygen/sonic3air/build/_3ds/sonic3air-3ds-sdcard.zip
+            Oxygen/sonic3air/build/_3ds/sonic3air.3dsx
+            Oxygen/sonic3air/build/_3ds/sonic3air.cia
+          if-no-files-found: warn
