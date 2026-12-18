@@ -137,6 +137,15 @@ AccessControlInfo:
     - news:u
     - nwm::EXT
     - ptm:u
+    - ptm:sysm
+    - ptm:gets
+    - ptm:play
+    - ps:ps
+    - mcu::HWC
+    - gsp::Lcd
+    - cecd:u
+    - pm:app
+    - ns:s
     - pxi:dev
     - soc:U
     - ssl:C
