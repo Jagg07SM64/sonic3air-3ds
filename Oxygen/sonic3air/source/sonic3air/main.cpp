@@ -60,9 +60,30 @@ extern "C"
 #if defined(PLATFORM_3DS)
 
 #include <3ds.h>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
 
 // The real "main" of the game, see below
 static int gameMain(int argc, char** argv);
+
+// Diagnostics for the .cia build: a tiny log written to the SD card, so that a crash at startup leaves a trace
+//  -> Appends one line per call to "sdmc:/3ds/sonic3air/boot.log", and flushes right away
+static void bootLog(const char* text)
+{
+	FILE* f = fopen("sdmc:/3ds/sonic3air/boot.log", "a");
+	if (nullptr == f)
+		return;
+	fprintf(f, "%s | app free: %lu KB, linear free: %lu KB\n", text,
+		(unsigned long)(osGetMemRegionFree(MEMREGION_APPLICATION) / 1024), (unsigned long)(linearSpaceFree() / 1024));
+	fclose(f);
+}
+
+static void bootTerminateHandler()
+{
+	bootLog("std::terminate called (uncaught C++ exception or abort)");
+	abort();
+}
 
 namespace
 {
@@ -82,6 +103,9 @@ namespace
 
 int main(int argc, char** argv)
 {
+	bootLog("main() reached");
+	std::set_terminate(&bootTerminateHandler);
+
 	// Run the whole game on a thread with a big stack of our own choosing
 	//  -> The main thread's stack is small, and the script compiler recurses quite deeply; this does not depend on libctru's "__stacksize__" handling
 	GameMainArgs args;
@@ -92,6 +116,7 @@ int main(int argc, char** argv)
 	svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
 
 	Thread thread = threadCreate(&gameMainThreadEntry, &args, 8 * 1024 * 1024, priority, -2, false);
+	bootLog(nullptr != thread ? "game thread created" : "game thread FAILED to be created");
 	if (nullptr == thread)
 	{
 		// Could not create the thread, just run on the main thread then
@@ -100,6 +125,7 @@ int main(int argc, char** argv)
 
 	threadJoin(thread, U64_MAX);
 	threadFree(thread);
+	bootLog("game thread finished normally");
 	return args.mResult;
 }
 
@@ -108,8 +134,17 @@ static int gameMain(int argc, char** argv)
 int main(int argc, char** argv)
 #endif
 {
+#if defined(PLATFORM_3DS)
+	bootLog("gameMain() entered");
+#endif
 	EngineMain::earlySetup();
+#if defined(PLATFORM_3DS)
+	bootLog("earlySetup done");
+#endif
 	PlatformSpecifics::platformStartup();
+#if defined(PLATFORM_3DS)
+	bootLog("platformStartup done");
+#endif
 	CommandForwarder::setApplicationName("S3AIR");
 
 	GameArgumentsReader arguments;
@@ -178,10 +213,19 @@ int main(int argc, char** argv)
 		}
 
 		// Now run the game
+#if defined(PLATFORM_3DS)
+		bootLog("engine created, starting execute()");
+#endif
 		myMain.execute();
+#if defined(PLATFORM_3DS)
+		bootLog("execute() returned");
+#endif
 	}
 	catch (const std::exception& e)
 	{
+#if defined(PLATFORM_3DS)
+		bootLog(e.what());
+#endif
 		RMX_ERROR("Caught unhandled exception in main loop: " << e.what(), );
 	}
 
