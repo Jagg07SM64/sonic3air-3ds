@@ -315,13 +315,13 @@ void Game::checkForUnlockedSecrets(bool saveIfAnyUnlocked)
 	bool anyUnlocked = false;
 	for (const SharedDatabase::Secret& secret : SharedDatabase::getSecrets())
 	{
-		if (secret.mUnlockedByAchievements && !mPlayerProgress.mUnlocks.isSecretUnlocked(secret.mType) && achievementsCompleted >= secret.mRequiredAchievements)
-		{
-			// Unlock secret now
-			mPlayerProgress.mUnlocks.setSecretUnlocked(secret.mType);
-			GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::SECRET, "Secret unlocked!", secret.mName);
-			anyUnlocked = true;
-		}
+		#ifdef __3DS__
+		// 3DS port: Sonic's Drop Dash is available right away, without having to complete achievements first
+		const bool alwaysUnlocked = (secret.mType == SharedDatabase::Secret::SECRET_DROPDASH);
+#else
+		const bool alwaysUnlocked = false;
+#endif
+		if (secret.mUnlockedByAchievements && !mPlayerProgress.mUnlocks.isSecretUnlocked(secret.mType) && (alwaysUnlocked || achievementsCompleted >= secret.mRequiredAchievements))
 	}
 
 	if (anyUnlocked && saveIfAnyUnlocked)
