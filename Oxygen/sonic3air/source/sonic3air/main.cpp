@@ -63,20 +63,44 @@ extern "C"
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <malloc.h>
 
 // The real "main" of the game, see below
 static int gameMain(int argc, char** argv);
 
 // Diagnostics for the .cia build: a tiny log written to the SD card, so that a crash at startup leaves a trace
-//  -> Appends one line per call to "sdmc:/3ds/sonic3air/boot.log", and flushes right away
+//  -> Appends one line per call to "sdmc:/3ds/sonic3air/boot.log", and closes the file right away
 static void bootLog(const char* text)
 {
 	FILE* f = fopen("sdmc:/3ds/sonic3air/boot.log", "a");
 	if (nullptr == f)
 		return;
-	fprintf(f, "%s | app free: %lu KB, linear free: %lu KB\n", text,
-		(unsigned long)(osGetMemRegionFree(MEMREGION_APPLICATION) / 1024), (unsigned long)(linearSpaceFree() / 1024));
+	struct mallinfo mi = mallinfo();
+	fprintf(f, "%s | app region total: %lu KB, malloc in use: %lu KB, malloc arena: %lu KB, linear free: %lu KB\n", text,
+		(unsigned long)(osGetMemRegionSize(MEMREGION_APPLICATION) / 1024), (unsigned long)(mi.uordblks / 1024), (unsigned long)(mi.arena / 1024),
+		(unsigned long)(linearSpaceFree() / 1024));
 	fclose(f);
+}
+
+// Measures how much memory is really available: grabs 1 MB blocks from the normal heap and from the linear heap until it fails, then frees them again
+static void bootLogMemoryProbe()
+{
+	static void* blocks[512];
+	int heapBlocks = 0;
+	while (heapBlocks < 512 && (blocks[heapBlocks] = malloc(1024 * 1024)) != nullptr)
+		++heapBlocks;
+	for (int i = 0; i < heapBlocks; ++i)
+		free(blocks[i]);
+
+	int linearBlocks = 0;
+	while (linearBlocks < 512 && (blocks[linearBlocks] = linearAlloc(1024 * 1024)) != nullptr)
+		++linearBlocks;
+	for (int i = 0; i < linearBlocks; ++i)
+		linearFree(blocks[i]);
+
+	char text[128];
+	snprintf(text, sizeof(text), "memory probe: normal heap can give %d MB, linear heap can give %d MB", heapBlocks, linearBlocks);
+	bootLog(text);
 }
 
 static void bootTerminateHandler()
@@ -104,6 +128,7 @@ namespace
 int main(int argc, char** argv)
 {
 	bootLog("main() reached");
+	bootLogMemoryProbe();
 	std::set_terminate(&bootTerminateHandler);
 
 	// Run the whole game on a thread with a big stack of our own choosing
