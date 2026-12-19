@@ -69,7 +69,9 @@ namespace rmx
 		{
 		#if defined(PLATFORM_3DS)
 			// The default thread stack size on 3DS is tiny
-			mSDLThread = SDL_CreateThreadWithStackSize(ThreadBase::runThreadStatic, mName.c_str(), 256 * 1024, this);
+			//  -> The name prefix makes the 3DS thread code of SDL try to use core 2 of the New 3DS (falls back to the normal behavior if that fails)
+			const std::string threadName = "S3AIR_core2:" + mName;
+			mSDLThread = SDL_CreateThreadWithStackSize(ThreadBase::runThreadStatic, threadName.c_str(), 512 * 1024, this);
 		#elif !defined(PLATFORM_VITA)
 			mSDLThread = SDL_CreateThread(ThreadBase::runThreadStatic, mName.c_str(), this);
 		#else
