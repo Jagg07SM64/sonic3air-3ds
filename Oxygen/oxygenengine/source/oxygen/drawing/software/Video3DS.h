@@ -13,6 +13,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <algorithm>
+#include <3ds.h>
 
 
 // Settings and shared state for the Nintendo 3DS port's screen output
@@ -28,6 +29,7 @@ struct Video3DS
 		bool mBottomEnabled = true;		// "bottom=0" turns the bottom screen content off
 		bool mBottomScene = false;		// "bottom=background" (default): In levels, show only the background plane on the bottom screen; "bottom=scene": Show the level without sprites (all planes), which costs more
 		int mBottomRate = 2;			// "bottom_rate=N": Update the background image on the bottom screen on every N-th frame (1 to 10)
+		bool mAudioThread = true;		// "audio_thread=0": Don't run the audio generation on the New 3DS' extra CPU core (core 2), do it on the game thread instead
 		int mFpsLimit = 30;				// "fps=30" (default) or "fps=60": Frame rate limit
 
 		void load()
@@ -63,12 +65,37 @@ struct Video3DS
 				}
 				else if (strncmp(line, "bottom_rate=", 12) == 0)
 					mBottomRate = std::max(1, std::min(10, atoi(line + 12)));
+				else if (strncmp(line, "audio_thread=0", 14) == 0)
+					mAudioThread = false;
 				else if (strncmp(line, "fps=", 4) == 0)
 					mFpsLimit = (atoi(line + 4) >= 60) ? 60 : 30;
 			}
 			fclose(file);
 		}
 	};
+
+	// Checks (once) if a thread can be started on core 2, which only exists on the New 3DS
+	static bool isCore2Usable()
+	{
+		static int result = -1;
+		if (result < 0)
+		{
+			s32 priority = 0x30;
+			svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
+			Thread thread = threadCreate([](void*) {}, nullptr, 16 * 1024, priority, 2, false);
+			if (nullptr != thread)
+			{
+				threadJoin(thread, U64_MAX);
+				threadFree(thread);
+				result = 1;
+			}
+			else
+			{
+				result = 0;
+			}
+		}
+		return (result == 1);
+	}
 
 	static Config& config()
 	{
