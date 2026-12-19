@@ -54,6 +54,14 @@ int SDL_SYS_CreateThread(SDL_Thread *thread)
 
     svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
 
+    /* Sonic 3 A.I.R. port: worker threads go to core 2 (New 3DS only, unused otherwise); if that fails, create them the normal way below */
+    if (thread->name && SDL_strncmp(thread->name, "S3AIR_core2:", 12) == 0) {
+        thread->handle = threadCreate(ThreadEntry, thread, stack_size, priority, 2, false);
+        if (thread->handle) {
+            return 0;
+        }
+    }
+
     /* prefer putting audio thread on system core */
     if (thread->name && (SDL_strncmp(thread->name, "SDLAudioP", 9) == 0) && R_SUCCEEDED(APT_SetAppCpuTimeLimit(30))) {
         cpu = 1;
