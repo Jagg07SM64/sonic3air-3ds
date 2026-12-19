@@ -55,6 +55,7 @@ namespace softwaredrawer
 		Video3DS::BottomMode mLastBottomMode = Video3DS::BottomMode::BACKGROUND;
 		uint32 mLastSolidColor = 0;
 		const Bitmap* mLastImage = nullptr;
+		uint32 mLastImageVersion = 0;
 
 		void initialize()
 		{
@@ -365,10 +366,11 @@ namespace softwaredrawer
 				case Video3DS::BottomMode::IMAGE:
 				{
 					const Bitmap* image = Video3DS::sBottomImage;
-					if (nullptr != image && (!mBottomDrawn || mLastBottomMode != mode || mLastImage != image))
+					if (nullptr != image && (!mBottomDrawn || mLastBottomMode != mode || mLastImage != image || mLastImageVersion != Video3DS::sBottomImageVersion))
 					{
 						drawBottomBitmap(*image);
 						mLastImage = image;
+						mLastImageVersion = Video3DS::sBottomImageVersion;
 					}
 					mLastBottomMode = mode;
 					break;

@@ -27,6 +27,7 @@ struct Video3DS
 		bool m24Bit = true;				// "format=24" (default) or "format=32": 24-bit BGR8 or 32-bit RGBA8 framebuffers (NTR screen streaming needs 24-bit to show correct colors)
 		bool mAlphaZero = false;		// "alpha=0": In 32-bit mode, write alpha 0 instead of 255
 		bool mBottomEnabled = true;		// "bottom=0" turns the bottom screen content off
+		bool mBottomPanel = true;		// "bottom=panel" (default): In levels, show an info panel (zone, time, rings, score, lives, emeralds) on the bottom screen; much cheaper than the background modes
 		bool mBottomScene = false;		// "bottom=background" (default): In levels, show only the background plane on the bottom screen; "bottom=scene": Show the level without sprites (all planes), which costs more
 		int mBottomRate = 2;			// "bottom_rate=N": Update the background image on the bottom screen on every N-th frame (1 to 10)
 		bool mAudioThread = true;		// "audio_thread=0": Don't run the audio generation on the New 3DS' extra CPU core (core 2), do it on the game thread instead
@@ -57,11 +58,13 @@ struct Video3DS
 				{
 					mBottomEnabled = true;
 					mBottomScene = true;
+					mBottomPanel = false;
 				}
 				else if (strncmp(line, "bottom=", 7) == 0)
 				{
-					mBottomEnabled = true;			// "bottom=background" or anything else: on
+					mBottomEnabled = true;			// "bottom=background": level background; "bottom=panel" or anything else: info panel
 					mBottomScene = false;
+					mBottomPanel = (strncmp(line, "bottom=background", 17) != 0);
 				}
 				else if (strncmp(line, "bottom_rate=", 12) == 0)
 					mBottomRate = std::max(1, std::min(10, atoi(line + 12)));
@@ -116,6 +119,10 @@ struct Video3DS
 	static inline uint32 sBottomSolidColor = 0xff000000;		// ABGR
 	static inline bool sBottomSolidFollowsScreen = false;
 	static inline const Bitmap* sBottomImage = nullptr;
+	static inline uint32 sBottomImageVersion = 0;				// Increased when the content of the image changed, so that it gets drawn again
+
+	// Set by the game code: Activates the info panel as the default bottom screen content in levels
+	static inline void (*sDefaultBottomHook)() = nullptr;
 
 	// Profiling of draw commands by type, see "perf.log"
 	static inline uint64 sCommandTicks[16] = {};
@@ -155,6 +162,11 @@ struct Video3DS
 	// The usual content in the game: Level background (or the level without sprites, depending on the "bottom=" setting)
 	static void setBottomDefault()
 	{
+		if (config().mBottomPanel && config().mBottomEnabled && nullptr != sDefaultBottomHook)
+		{
+			sDefaultBottomHook();
+			return;
+		}
 		sBottomMode = BottomMode::BACKGROUND;
 		sCaptureAllPlanes = config().mBottomScene;
 		sCaptureBackgroundSprites = false;
