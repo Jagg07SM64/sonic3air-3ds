@@ -60,6 +60,16 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      - name: Apply the update zip (if s3air-3ds-actualizacion.zip is in the repo root)
+        run: |
+          if [ -f s3air-3ds-actualizacion.zip ]; then
+            unzip -o s3air-3ds-actualizacion.zip
+            test -f Oxygen/sonic3air/source/sonic3air/platform/BottomPanel3DS.h
+            echo "Update zip applied"
+          else
+            echo "No update zip found, building the repo as it is"
+          fi
+
       - name: Build SDL2 for the 3DS
         working-directory: Oxygen/sonic3air/build/_3ds
         run: ./build_sdl2.sh
