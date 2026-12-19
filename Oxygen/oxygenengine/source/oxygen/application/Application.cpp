@@ -96,6 +96,20 @@ void Application::initialize()
 {
 	GuiBase::initialize();
 
+#if defined(PLATFORM_3DS)
+	// New 3DS: Generate the audio on core 2, which the game doesn't use otherwise (the audio takes 6 ms or more per frame, with spikes up to 35 ms)
+	//  -> Falls back to doing it on the game thread if core 2 can't be used, or with "audio_thread=0" in "video.cfg"
+	{
+		const bool useAudioThread = Video3DS::config().mAudioThread && Video3DS::isCore2Usable();
+		Configuration::instance().mAudio.mUseAudioThreading = useAudioThread;
+		if (FILE* logFile = fopen("perf.log", "a"))
+		{
+			fprintf(logFile, "audio generation: %s\n", useAudioThread ? "own thread on core 2" : "game thread");
+			fclose(logFile);
+		}
+	}
+#endif
+
 	if (nullptr == mGameView)
 	{
 		RMX_LOG_INFO("Adding game view");
