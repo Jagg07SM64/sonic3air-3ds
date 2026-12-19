@@ -4,16 +4,13 @@ name: Build 3DS
 # No ROM is needed to build: the game asks for your own Sonic 3 & Knuckles ROM on the SD card at runtime.
 
 on:
-  push:
-    branches: [ "**" ]
-  pull_request:
   workflow_dispatch:
     inputs:
       nativized:
         description: "Compile the nativized scripts (faster game, much slower build). 1 = yes, 0 = no"
         type: choice
-        default: "1"
-        options: [ "1", "0" ]
+        default: "0"
+        options: [ "0", "1" ]
 
 jobs:
   build:
@@ -21,7 +18,7 @@ jobs:
     timeout-minutes: 240
     container: devkitpro/devkitarm:latest
     env:
-      NATIVIZED: ${{ github.event.inputs.nativized || '1' }}
+      NATIVIZED: ${{ github.event.inputs.nativized || '0' }}
     steps:
       - name: Install tools
         run: |
